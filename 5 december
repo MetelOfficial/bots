@@ -1,0 +1,95 @@
+import processing.serial.*;
+import processing.sound.*;
+import controlP5.*;
+
+Serial myPort;
+SoundFile sound;
+ControlP5 cp5;
+DropdownList portList;
+
+boolean isPlaying = false;
+int lastState = -1; // -1 = неизвестно, 0 = тишина, 1 = играет
+
+void setup() {
+  size(400, 300);
+  
+  // 1. Загрузка звука (файл должен лежать в папке data внутри скетча)
+  // Поддерживаются WAV, AIFF, MP3. Для стабильности лучше WAV.
+  sound = new SoundFile(this, "sound.wav");
+  
+  // 2. GUI: выпадающий список портов
+  cp5 = new ControlP5(this);
+  portList = cp5.addDropdownList("Порт")
+    .setPosition(50, 50)
+    .setSize(200, 200)
+    .setBarHeight(25)
+    .setItemHeight(25);
+  
+  // Заполняем список доступными портами
+  String[] ports = Serial.list();
+  for (int i = 0; i < ports.length; i++) {
+    portList.addItem(ports[i], i);
+  }
+  
+  if (ports.length > 0) {
+    portList.setValue(0);
+  }
+}
+
+void draw() {
+  background(30);
+  fill(255);
+  text("Выберите порт в списке выше", 50, 20);
+  
+  if (myPort != null) {
+    text("Статус: подключено к " + myPort.getPortName(), 50, 280);
+  } else {
+    text("Статус: не подключено", 50, 280);
+  }
+}
+
+// Обработчик выбора порта из списка
+void controlEvent(ControlEvent theEvent) {
+  if (theEvent.isGroup() && theEvent.getName().equals("Порт")) {
+    int idx = (int) theEvent.getValue();
+    String[] ports = Serial.list();
+    if (idx >= 0 && idx < ports.length) {
+      if (myPort != null) {
+        myPort.stop();
+      }
+      // Открываем порт со скоростью 9600 (должна совпадать с Arduino)
+      myPort = new Serial(this, ports[idx], 9600);
+      // Читаем до символа новой строки
+      myPort.bufferUntil('\n');
+      lastState = -1;
+      println("Открыт порт: " + ports[idx]);
+    }
+  }
+}
+
+// Событие последовательного порта (вызывается при получении данных)
+void serialEvent(Serial p) {
+  String line = p.readStringUntil('\n');
+  if (line == null) return;
+  
+  line = trim(line);
+  
+  if (line.equals("1")) {
+    if (lastState != 1) {
+      if (!sound.isPlaying()) {
+        sound.loop(); // зацикленное воспроизведение
+      }
+      lastState = 1;
+      println("Получено 1 → звук ВКЛ");
+    }
+  } 
+  else if (line.equals("0")) {
+    if (lastState != 0) {
+      if (sound.isPlaying()) {
+        sound.stop();
+      }
+      lastState = 0;
+      println("Получено 0 → звук ВЫКЛ");
+    }
+  }
+}
